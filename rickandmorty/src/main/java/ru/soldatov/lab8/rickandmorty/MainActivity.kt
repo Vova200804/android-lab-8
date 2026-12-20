@@ -42,10 +42,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.light(0, 0), SystemBarStyle.dark(0xFF102E2C.toInt()))
-        val sources = (application as LabApplication).sources
+        val repository = (application as LabApplication).repository
         setContent {
-            val people = viewModel { PeopleViewModel(sources) }
-            val details = viewModel { DetailsViewModel(sources) }
+            val people = viewModel { PeopleViewModel(repository) }
+            val details = viewModel { DetailsViewModel(repository) }
             CatalogApp(people, details)
         }
     }
@@ -57,7 +57,7 @@ fun CatalogApp(people: PeopleViewModel, details: DetailsViewModel) {
     val card by details.state.collectAsStateWithLifecycle()
     val person = card.person
     // Позиция списка сохраняется, пока открыта карточка.
-    val scroll = key(directory.demo) { rememberLazyListState() }
+    val scroll = rememberLazyListState()
     BackHandler(enabled = person != null, onBack = details::close)
     MaterialTheme(colorScheme = lightColorScheme(primary = sea, onPrimary = Color.White)) {
         Surface(color = mist, contentColor = ink) {
@@ -67,11 +67,9 @@ fun CatalogApp(people: PeopleViewModel, details: DetailsViewModel) {
             ) {
                 Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
                     if (person == null) {
-                        PeopleScreen(directory, scroll, people::nextPage, people::restart) {
-                            details.open(it, directory.demo)
-                        }
+                        PeopleScreen(directory, scroll, people::nextPage, people::restart, details::open)
                     } else {
-                        DetailsScreen(person, card, details::close) { details.open(person, card.demo) }
+                        DetailsScreen(person, card, details::close) { details.open(person) }
                     }
                 }
             }
@@ -82,7 +80,7 @@ fun CatalogApp(people: PeopleViewModel, details: DetailsViewModel) {
 @Composable
 private fun PeopleScreen(
     state: PeopleState, scroll: LazyListState, next: () -> Unit,
-    restart: (Boolean) -> Unit, open: (Person) -> Unit
+    restart: () -> Unit, open: (Person) -> Unit
 ) {
     Row(
         Modifier.fillMaxWidth().padding(16.dp),
@@ -93,10 +91,8 @@ private fun PeopleScreen(
                 fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
             Text("Персонажи", fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp)
         }
-        if (state.demo) {
-            TextButton(onClick = { restart(false) }) { Text("В сеть") }
-        } else if (state.people.isNotEmpty()) {
-            IconButton(onClick = { restart(false) }) { Icon(Icons.Rounded.Refresh, "Обновить") }
+        if (state.people.isNotEmpty()) {
+            IconButton(onClick = restart) { Icon(Icons.Rounded.Refresh, "Обновить") }
         }
     }
     if (state.people.isEmpty()) {
@@ -114,10 +110,7 @@ private fun PeopleScreen(
                 Text(title, Modifier.padding(top = 16.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(state.error ?: "Попробуйте обновить список.", Modifier.padding(12.dp),
                     textAlign = TextAlign.Center, color = gray)
-                Button(onClick = { restart(false) }) { Text("Повторить") }
-                if (!state.demo) {
-                    TextButton(onClick = { restart(true) }) { Text("Открыть примеры") }
-                }
+                Button(onClick = restart) { Text("Повторить") }
             }
         }
         return
@@ -127,8 +120,7 @@ private fun PeopleScreen(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        val label = if (state.demo) "Примеры" else "Загружено"
-        Text("$label · ${state.people.size} из ${state.count}", color = sea,
+        Text("Загружено · ${state.people.size} из ${state.count}", color = sea,
             fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Text("Стр. ${state.page} из ${state.totalPages}", color = gray, fontSize = 14.sp)
     }
@@ -175,8 +167,6 @@ private fun DetailsScreen(person: Person, state: DetailsState, back: () -> Unit,
     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "К списку") }
         Text("Персонаж № ${person.id}", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-        Spacer(Modifier.weight(1f))
-        if (state.demo) Text("Пример", Modifier.padding(end = 12.dp), color = sea)
     }
     LazyColumn(
         modifier = Modifier.testTag("details"),

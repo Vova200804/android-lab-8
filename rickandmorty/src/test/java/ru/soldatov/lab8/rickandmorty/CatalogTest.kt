@@ -7,6 +7,10 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CatalogTest {
@@ -43,7 +47,7 @@ class CatalogTest {
 
     @Test fun pageFailurePreservesRowsAndRetriesSamePageOnce() = runTest {
         val repo = FakeRepository()
-        val vm = PeopleViewModel(Sources(repo, repo))
+        val vm = PeopleViewModel(repo)
         vm.nextPage()
         runCurrent()
         assertEquals(listOf(1), repo.pages)
@@ -63,30 +67,26 @@ class CatalogTest {
         assertEquals(listOf(1, 2, 2), repo.pages)
     }
 
-    @Test fun samplesAndNetworkUseSeparateRepositories() = runTest {
-        val real = FakeRepository().apply { failNext = true }
-        val samples = FakeRepository()
-        val vm = PeopleViewModel(Sources(real, samples))
+    @Test fun firstPageCanBeRetriedAfterFailure() = runTest {
+        val repo = FakeRepository().apply { failNext = true }
+        val vm = PeopleViewModel(repo)
         runCurrent()
         assertNotNull(vm.state.value.error)
-        vm.restart(true)
+        vm.restart()
         runCurrent()
-        assertTrue(vm.state.value.demo)
-        assertEquals(listOf(1), samples.pages)
-        vm.restart(false)
-        runCurrent()
-        assertFalse(vm.state.value.demo)
-        assertEquals(listOf(1, 1), real.pages)
+        assertNull(vm.state.value.error)
+        assertEquals(listOf(first), vm.state.value.people)
+        assertEquals(listOf(1, 1), repo.pages)
     }
 
     @Test fun detailErrorKeepsPersonAndSupportsRetry() = runTest {
         val repo = FakeRepository().apply { failNext = true }
-        val vm = DetailsViewModel(Sources(repo, repo))
-        vm.open(first, false)
+        val vm = DetailsViewModel(repo)
+        vm.open(first)
         runCurrent()
         assertEquals(first, vm.state.value.person)
         assertNotNull(vm.state.value.error)
-        vm.open(first, false)
+        vm.open(first)
         advanceUntilIdle()
         assertEquals(listOf(4, 5), vm.state.value.episodes.map { it.id })
         assertNull(vm.state.value.error)
@@ -94,17 +94,70 @@ class CatalogTest {
 
     @Test fun previousRequestCannotReplaceNewDetails() = runTest {
         val repo = FakeRepository()
-        val vm = DetailsViewModel(Sources(repo, repo))
-        vm.open(first, true)
+        val vm = DetailsViewModel(repo)
+        vm.open(first)
         runCurrent()
-        vm.open(second, true)
+        vm.open(second)
         advanceUntilIdle()
         assertEquals(second, vm.state.value.person)
         assertEquals(listOf(5), vm.state.value.episodes.map { it.id })
-        vm.open(first, true)
+        vm.open(first)
         runCurrent()
         vm.close()
         advanceUntilIdle()
+        assertEquals(DetailsState(), vm.state.value)
+    }
+
+    // Такой источник позволяет завершить запрос вручную даже после отмены его корутины.
+    private class PendingRepository : CatalogRepository {
+        val pages = mutableListOf<Continuation<Page>>()
+        val requests = mutableListOf<Continuation<List<Episode>>>()
+
+        override suspend fun page(number: Int): Page = suspendCoroutine { pages.add(it) }
+        override suspend fun episodes(ids: List<Int>): List<Episode> = suspendCoroutine { requests.add(it) }
+    }
+
+    @Test fun refreshIgnoresLatePageAndLateFailure() = runTest {
+        val repo = PendingRepository()
+        val vm = PeopleViewModel(repo)
+        runCurrent()
+        repeat(2) {
+            vm.restart()
+            runCurrent()
+        }
+        val info = PageInfo(1, 1)
+        repo.pages[2].resume(Page(info, listOf(second)))
+        runCurrent()
+        val latest = vm.state.value
+        assertEquals(listOf(second), latest.people)
+
+        repo.pages[0].resume(Page(info, listOf(first)))
+        runCurrent()
+        assertEquals(latest, vm.state.value)
+        repo.pages[1].resumeWithException(IOException("late error"))
+        runCurrent()
+        assertEquals(latest, vm.state.value)
+    }
+
+    @Test fun staleEpisodesCannotReplaceOrReopenDetails() = runTest {
+        val repo = PendingRepository()
+        val vm = DetailsViewModel(repo)
+        vm.open(first)
+        runCurrent()
+        vm.open(second)
+        runCurrent()
+        val episodes = listOf(Episode(5, "S01E05", "Episode 5"))
+        repo.requests[1].resume(episodes)
+        runCurrent()
+        repo.requests[0].resumeWithException(IOException("late error"))
+        runCurrent()
+        assertEquals(DetailsState(person = second, episodes = episodes), vm.state.value)
+
+        vm.open(first)
+        runCurrent()
+        vm.close()
+        repo.requests[2].resume(episodes)
+        runCurrent()
         assertEquals(DetailsState(), vm.state.value)
     }
 
