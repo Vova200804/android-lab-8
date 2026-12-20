@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package ru.soldatov.lab8.marsphotos
 
 import android.os.Bundle
@@ -6,141 +8,162 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-
-private val rust = Color(0xFFA03C23)
-private val paper = Color(0xFFFCF6EF)
-private val ink = Color(0xFF30231E)
+import ru.soldatov.lab8.marsphotos.model.MarsPhoto
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(SystemBarStyle.light(0, 0), SystemBarStyle.dark(0xFF30231E.toInt()))
-        val repository = (application as LabApplication).container.repository
+        enableEdgeToEdge(SystemBarStyle.dark(0))
         setContent {
-            val model = viewModel { MarsViewModel(repository) }
-            val state by model.state.collectAsStateWithLifecycle()
-            MaterialTheme(colorScheme = lightColorScheme(primary = rust)) {
-                MarsScreen(state, model::retry)
-            }
+            val model: MarsViewModel = viewModel(factory = MarsViewModel.Factory)
+            MarsPhotosApp(model.marsUiState, model::getMarsPhotos)
         }
     }
 }
 
 @Composable
-fun MarsScreen(state: MarsState, retry: () -> Unit) {
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    val photos = (state as? MarsState.Gallery)?.photos.orEmpty()
-    val open = selected?.let { id -> photos.find { it.id == id } }
-    val grid = rememberLazyGridState()
-    BackHandler(enabled = open != null) { selected = null }
-    Surface(color = paper, contentColor = ink) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (open == null) {
-                    Box(Modifier.background(rust, CircleShape).padding(10.dp)) {
-                        Icon(Icons.Rounded.Public, null, tint = Color.White, modifier = Modifier.size(26.dp))
-                    }
+fun MarsPhotosApp(state: MarsUiState, retry: () -> Unit) {
+    val colors = if (isSystemInDarkTheme()) {
+        darkColorScheme(primary = Color(0xFFD0BCFF))
+    } else {
+        lightColorScheme(primary = Color(0xFF6650A4), surface = Color(0xFFFFFBFE))
+    }
+    MaterialTheme(colorScheme = colors, shapes = Shapes(medium = RoundedCornerShape(16.dp))) {
+        var selected by rememberSaveable { mutableStateOf<String?>(null) }
+        val photos = (state as? MarsUiState.Success)?.photos.orEmpty()
+        val open = selected?.let { id -> photos.find { it.id == id } }
+        val grid = rememberLazyGridState()
+        val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
+        BackHandler(enabled = open != null) { selected = null }
+        Column(Modifier.fillMaxSize()) {
+            // Отдельный фон строки состояния работает и при обязательном edge-to-edge.
+            Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(if (isSystemInDarkTheme()) Color(0xFF4F378B) else colors.primary))
+            Scaffold(
+                modifier = if (open == null) Modifier.nestedScroll(scroll.nestedScrollConnection) else Modifier,
+                containerColor = colors.surface,
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = {
+                            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+                        },
+                        navigationIcon = {
+                            if (open != null) {
+                                IconButton(onClick = { selected = null }, modifier = Modifier.testTag("back")) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                                }
+                            }
+                        },
+                        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                        scrollBehavior = if (open == null) scroll else null
+                    )
+                }
+            ) { padding ->
+                if (open != null) {
+                    PhotoImage(open, Modifier.padding(padding).fillMaxSize().testTag("viewer"), ContentScale.Fit)
                 } else {
-                    IconButton(onClick = { selected = null }) {
-                        Icon(Icons.Rounded.Close, "К галерее")
-                    }
+                    HomeScreen(state, retry, grid, padding) { selected = it }
                 }
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text("MARS PHOTOS", color = rust, fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp, letterSpacing = 1.8.sp)
-                    Text(if (open == null) "Снимки Марса" else "Снимок № ${open.id}",
-                        fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
-                }
-                if (open == null && photos.isNotEmpty()) {
-                    IconButton(onClick = retry) { Icon(Icons.Rounded.Refresh, "Обновить") }
-                }
-            }
-            when {
-                state is MarsState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
-                        Spacer(Modifier.height(20.dp))
-                        Text("Загружаем галерею…")
-                    }
-                }
-                state is MarsState.Error -> Notice("Галерея недоступна", state.message, retry)
-                photos.isEmpty() -> Notice("Галерея пуста", "На сервере пока нет снимков.", retry)
-                open != null -> PhotoImage(open, Modifier.fillMaxSize().padding(12.dp), ContentScale.Fit)
-                else -> PhotosGrid(photos, grid) { selected = it }
             }
         }
     }
 }
 
 @Composable
-private fun Notice(title: String, body: String, retry: () -> Unit) {
+private fun HomeScreen(
+    state: MarsUiState, retry: () -> Unit, grid: LazyGridState,
+    padding: PaddingValues, show: (String) -> Unit
+) {
+    val body = Modifier.fillMaxSize().padding(padding)
+    when (state) {
+        MarsUiState.Loading -> LoadingScreen(body)
+        MarsUiState.Error -> ErrorScreen(retry, body)
+        is MarsUiState.Success -> if (state.photos.isEmpty()) {
+            ErrorScreen(retry, body, stringResource(R.string.empty))
+        } else {
+            PhotosGridScreen(state.photos, grid, padding, show)
+        }
+    }
+}
+
+@Composable
+private fun LoadingScreen(modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Image(
+            painterResource(R.drawable.loading_img), stringResource(R.string.loading),
+            Modifier.size(200.dp).loadingRotation()
+        )
+    }
+}
+
+@Composable
+private fun ErrorScreen(
+    retry: () -> Unit, modifier: Modifier, message: String = stringResource(R.string.loading_failed)
+) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(Icons.Rounded.BrokenImage, null, Modifier.size(52.dp), tint = rust)
-        Spacer(Modifier.height(16.dp))
-        Text(title, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-        Text(body, Modifier.padding(vertical = 12.dp), textAlign = TextAlign.Center)
-        Button(onClick = retry) { Text("Повторить") }
+        Icon(Icons.Filled.CloudOff, null, Modifier.size(100.dp), tint = Color(0xFFA9A9AC))
+        Text(message, Modifier.padding(16.dp))
+        Button(onClick = retry, modifier = Modifier.testTag("retry")) {
+            Text(stringResource(R.string.retry))
+        }
     }
 }
 
 @Composable
-private fun PhotosGrid(photos: List<MarsPhoto>, grid: LazyGridState, show: (String) -> Unit) {
+private fun PhotosGridScreen(
+    photos: List<MarsPhoto>, grid: LazyGridState, padding: PaddingValues, show: (String) -> Unit
+) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(150.dp), state = grid,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+        contentPadding = padding
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Text("Снимков в архиве · ${photos.size}", color = Color(0xFF755C50), fontSize = 14.sp)
-        }
         items(photos, key = { it.id }) { photo ->
-            Card(
-                onClick = { show(photo.id) },
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFEDE2D6)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-            ) {
-                Box {
-                    PhotoImage(photo, Modifier.fillMaxWidth().aspectRatio(1.5f), ContentScale.Crop)
-                    Text("№ ${photo.id}", color = Color.White, fontSize = 12.sp,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
-                            .background(Color.Black.copy(alpha = .64f), CircleShape)
-                            .padding(horizontal = 8.dp, vertical = 2.dp))
-                }
-            }
+            MarsPhotoCard(
+                photo, Modifier.padding(4.dp).fillMaxWidth().aspectRatio(1.5f),
+                onOpen = { show(photo.id) }
+            )
         }
+    }
+}
+
+@Composable
+private fun MarsPhotoCard(photo: MarsPhoto, modifier: Modifier, onOpen: () -> Unit) {
+    Card(
+        modifier = modifier.testTag("photo-${photo.id}"), onClick = onOpen,
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+    ) {
+        PhotoImage(photo, Modifier.fillMaxSize(), ContentScale.Crop)
     }
 }
 
@@ -148,34 +171,47 @@ private fun PhotosGrid(photos: List<MarsPhoto>, grid: LazyGridState, show: (Stri
 private fun PhotoImage(photo: MarsPhoto, modifier: Modifier, scale: ContentScale) {
     val context = LocalContext.current
     var attempt by remember(photo) { mutableIntStateOf(0) }
-    Box(modifier, contentAlignment = Alignment.Center) {
-        key(photo, attempt) {
-            var loading by remember { mutableStateOf(true) }
-            var failed by remember { mutableStateOf(false) }
-            val request = remember(context) {
-                ImageRequest.Builder(context).data(photo.imgSrc).crossfade(true).build()
-            }
-            AsyncImage(
-                model = request, contentDescription = "Снимок Марса № ${photo.id}",
-                modifier = Modifier.fillMaxSize(), contentScale = scale,
-                onSuccess = { loading = false },
-                onError = {
-                    loading = false
-                    failed = true
-                }
-            )
-            if (loading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            if (failed) {
-                IconButton(onClick = { attempt++ }) {
-                    Icon(Icons.Rounded.BrokenImage, "Загрузить снимок ${photo.id} повторно", tint = rust)
-                }
-            }
+    key(photo, attempt) {
+        var loading by remember { mutableStateOf(true) }
+        var failed by remember { mutableStateOf(false) }
+        val request = remember(context) {
+            ImageRequest.Builder(context).data(photo.imgSrc).crossfade(true).build()
         }
+        val canRetry = failed && scale == ContentScale.Fit
+        val imageModifier = when {
+            loading -> modifier.loadingRotation()
+            canRetry -> modifier.clickable(onClickLabel = stringResource(R.string.retry_photo, photo.id)) {
+                attempt++
+            }
+            else -> modifier
+        }
+        AsyncImage(
+            model = request, modifier = imageModifier, contentScale = scale,
+            contentDescription = stringResource(R.string.mars_photo, photo.id),
+            placeholder = painterResource(R.drawable.loading_img),
+            error = painterResource(R.drawable.ic_broken_image),
+            onSuccess = { loading = false },
+            onError = {
+                loading = false
+                failed = true
+            }
+        )
     }
+}
+
+@Composable
+private fun Modifier.loadingRotation(): Modifier {
+    val angle = rememberInfiniteTransition(label = "loading").animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
+        label = "angle"
+    )
+    return graphicsLayer { rotationZ = angle.value }
 }
 
 @Preview(showBackground = true)
 @Composable
-private fun MarsGalleryPreview() {
-    MarsScreen(MarsState.Gallery(List(10) { MarsPhoto(it.toString(), "") }), retry = {})
+private fun PhotosGridScreenPreview() {
+    val samples = List(10) { MarsPhoto(it.toString(), "") }
+    MarsPhotosApp(MarsUiState.Success(samples), retry = {})
 }

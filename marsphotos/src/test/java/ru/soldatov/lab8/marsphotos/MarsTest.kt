@@ -7,6 +7,10 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
+import ru.soldatov.lab8.marsphotos.model.MarsPhoto
+import ru.soldatov.lab8.marsphotos.network.MarsApiService
+import ru.soldatov.lab8.marsphotos.data.MarsPhotosRepository
+import ru.soldatov.lab8.marsphotos.data.NetworkMarsPhotosRepository
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MarsTest {
@@ -19,34 +23,34 @@ class MarsTest {
     }
 
     @Test fun repositoryReturnsFakeApiPhotos() = runTest {
-        val api = MarsApi { photos }
-        assertEquals(photos, NetworkMarsRepository(api).photos())
+        val api = MarsApiService { photos }
+        assertEquals(photos, NetworkMarsPhotosRepository(api).getMarsPhotos())
     }
 
     @Test fun repositoryNormalizesInsecureUrlsAndDuplicateIds() = runTest {
-        val api = MarsApi { listOf(MarsPhoto("7", "http://example.org/seven.jpg")) + photos }
-        assertEquals(photos, NetworkMarsRepository(api).photos())
+        val api = MarsApiService { listOf(MarsPhoto("7", "http://example.org/seven.jpg")) + photos }
+        assertEquals(photos, NetworkMarsPhotosRepository(api).getMarsPhotos())
     }
 
     @Test fun viewModelLoadsFromFakeRepository() = runTest {
-        val vm = MarsViewModel(MarsRepository { photos })
-        assertEquals(MarsState.Loading, vm.state.value)
+        val vm = MarsViewModel(MarsPhotosRepository { photos })
+        assertEquals(MarsUiState.Loading, vm.marsUiState)
         runCurrent()
-        assertEquals(MarsState.Gallery(photos), vm.state.value)
+        assertEquals(MarsUiState.Success(photos), vm.marsUiState)
     }
 
     @Test fun retryAfterOfflineDoesNotStartConcurrentRequests() = runTest {
         var attempts = 0
-        val vm = MarsViewModel(MarsRepository {
+        val vm = MarsViewModel(MarsPhotosRepository {
             if (++attempts == 1) throw IOException("offline")
             photos
         })
         runCurrent()
-        assertTrue(vm.state.value is MarsState.Error)
-        vm.retry()
-        vm.retry()
+        assertTrue(vm.marsUiState is MarsUiState.Error)
+        vm.getMarsPhotos()
+        vm.getMarsPhotos()
         runCurrent()
         assertEquals(2, attempts)
-        assertEquals(MarsState.Gallery(photos), vm.state.value)
+        assertEquals(MarsUiState.Success(photos), vm.marsUiState)
     }
 }

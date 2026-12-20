@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">Mars Photos</string>
+    <string name="loading">Loading</string>
+    <string name="loading_failed">Failed to load</string>
+    <string name="empty">The gallery is empty</string>
+    <string name="retry">Retry</string>
+    <string name="mars_photo">Mars photo %1$s</string>
+    <string name="retry_photo">Reload photo %1$s</string>
+    <string name="back">Back to gallery</string>
 </resources>

@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Race Tracker</string>
+    <string name="run_a_race">Запусти гонку</string>
+    <string name="player_one_name">Игрок 1</string>
+    <string name="player_two_name">Игрок 2</string>
+    <string name="start">Старт</string>
+    <string name="pause">Пауза</string>
+    <string name="reset">Сброс</string>
+    <string name="winner">Победитель — %1$s</string>
+</resources>

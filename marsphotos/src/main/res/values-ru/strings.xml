@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Mars Photos</string>
+    <string name="loading">Загрузка</string>
+    <string name="loading_failed">Не удалось загрузить фотографии</string>
+    <string name="empty">В галерее пока нет фотографий</string>
+    <string name="retry">Повторить</string>
+    <string name="mars_photo">Снимок Марса № %1$s</string>
+    <string name="retry_photo">Загрузить снимок %1$s повторно</string>
+    <string name="back">К галерее</string>
+</resources>

@@ -1,42 +1,52 @@
 package ru.soldatov.lab8.marsphotos
 
+import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import retrofit2.HttpException
-import java.io.IOException
+import ru.soldatov.lab8.marsphotos.data.MarsPhotosRepository
+import ru.soldatov.lab8.marsphotos.model.MarsPhoto
 
-sealed interface MarsState {
-    data object Loading : MarsState
-    data class Gallery(val photos: List<MarsPhoto>) : MarsState
-    data class Error(val message: String) : MarsState
+sealed interface MarsUiState {
+    data object Loading : MarsUiState
+    data class Success(val photos: List<MarsPhoto>) : MarsUiState
+    data object Error : MarsUiState
 }
 
-class MarsViewModel(private val repository: MarsRepository) : ViewModel() {
-    private val _state = MutableStateFlow<MarsState>(MarsState.Loading)
-    val state = _state.asStateFlow()
+class MarsViewModel(private val marsPhotosRepository: MarsPhotosRepository) : ViewModel() {
+    var marsUiState: MarsUiState by mutableStateOf(MarsUiState.Loading)
+        private set
+    private var loading = false
 
-    init { load() }
+    init { getMarsPhotos() }
 
-    fun retry() {
-        if (_state.value != MarsState.Loading) load()
-    }
-
-    private fun load() {
-        _state.value = MarsState.Loading
+    fun getMarsPhotos() {
+        if (loading) return
+        loading = true
+        marsUiState = MarsUiState.Loading
         viewModelScope.launch {
-            _state.value = try {
-                MarsState.Gallery(repository.photos())
+            try {
+                marsUiState = MarsUiState.Success(marsPhotosRepository.getMarsPhotos())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                MarsState.Error(when (error) {
-                    is HttpException -> "Сервер вернул код ${error.code()}. Попробуйте позже."
-                    is IOException -> "Проверьте подключение к интернету и попробуйте снова."
-                    else -> "Не удалось прочитать ответ сервера."
-                })
+                marsUiState = MarsUiState.Error
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    companion object {
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as MarsPhotosApplication
+                MarsViewModel(app.container.marsPhotosRepository)
             }
         }
     }

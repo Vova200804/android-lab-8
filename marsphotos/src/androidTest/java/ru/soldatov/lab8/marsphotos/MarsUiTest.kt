@@ -5,6 +5,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Rule
 import org.junit.Test
+import ru.soldatov.lab8.marsphotos.model.MarsPhoto
 
 class MarsUiTest {
     @get:Rule val ui = createComposeRule()
@@ -13,13 +14,15 @@ class MarsUiTest {
         // Пустой адрес исключает обращение к реальному серверу.
         val images = listOf(MarsPhoto("42", ""))
         ui.setContent {
-            var state by remember { mutableStateOf<MarsState>(MarsState.Error("Нет сети")) }
-            MarsScreen(state) { state = MarsState.Gallery(images) }
+            var state by remember { mutableStateOf<MarsUiState>(MarsUiState.Error) }
+            MarsPhotosApp(state) { state = MarsUiState.Success(images) }
         }
-        ui.onNodeWithText("Повторить").performScrollTo().performClick()
-        ui.onNodeWithText("№ 42").performClick()
-        ui.onNodeWithText("Снимок № 42").assertExists()
-        ui.onNodeWithContentDescription("К галерее").performClick()
-        ui.onNodeWithText("Снимков в архиве · 1").assertExists()
+        ui.onNodeWithText("Mars Photos").assertIsDisplayed()
+        ui.onNodeWithTag("retry").performScrollTo().performClick()
+        ui.onNodeWithTag("photo-42").assertIsDisplayed().performClick()
+        ui.onNodeWithTag("viewer").assertIsDisplayed()
+        ui.onNodeWithTag("back").performClick()
+        ui.onNodeWithTag("photo-42").assertIsDisplayed()
+        ui.onNodeWithText("№ 42").assertDoesNotExist()
     }
 }

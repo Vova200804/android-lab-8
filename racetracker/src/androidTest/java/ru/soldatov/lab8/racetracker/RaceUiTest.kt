@@ -9,12 +9,23 @@ class RaceUiTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     @Test fun controlsAndRotationState() {
-        ui.onNodeWithText("Старт").performScrollTo().performClick()
-        ui.onNodeWithText("Пауза").performScrollTo().performClick()
+        val start = ui.activity.getString(R.string.start)
+        val pause = ui.activity.getString(R.string.pause)
+        val reset = ui.activity.getString(R.string.reset)
+        ui.onNodeWithText(start).performScrollTo().performClick()
+        ui.mainClock.advanceTimeBy(1100)
+        ui.onNodeWithText(pause).performScrollTo().performClick()
+        val model = androidx.lifecycle.ViewModelProvider(ui.activity)[RaceViewModel::class.java]
+        val progress = model.second.currentProgress
+        ui.runOnIdle { check(model.phase == Phase.Paused) }
         ui.activityRule.scenario.recreate()
-        ui.onNodeWithText("Продолжить").performScrollTo().assertIsDisplayed().performClick()
-        ui.onNodeWithText("Сброс").performScrollTo().performClick()
+        ui.runOnIdle {
+            val restored = androidx.lifecycle.ViewModelProvider(ui.activity)[RaceViewModel::class.java]
+            check(restored.phase == Phase.Paused && restored.second.currentProgress == progress)
+        }
+        ui.onNodeWithText(start).performScrollTo().assertIsDisplayed().performClick()
+        ui.onNodeWithText(reset).performScrollTo().performClick()
         ui.onAllNodesWithText("0%").assertCountEquals(2)
-        ui.onNodeWithText("Старт").assertExists()
+        ui.onNodeWithText(start).assertExists()
     }
 }
