@@ -134,7 +134,7 @@ private fun PeopleScreen(
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Portrait(person, Modifier.size(76.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(person.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text(person.displayName, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Text(translate(person.species), color = gray, fontSize = 14.sp)
                         Text(translate(person.status), color = statusColor(person.status),
                             fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -179,21 +179,21 @@ private fun DetailsScreen(person: Person, state: DetailsState, back: () -> Unit,
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Portrait(person, Modifier.size(98.dp))
                         Column(Modifier.padding(start = 14.dp)) {
-                            Text(person.name, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 26.sp)
+                            Text(person.displayName, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 26.sp)
                             Text(translate(person.species), color = gray)
                             Text(translate(person.status), color = statusColor(person.status))
                         }
                     }
                     HorizontalDivider(color = mist, thickness = 2.dp)
-                    if (person.type.isNotBlank()) Field("Тип", person.type)
+                    if (!person.type.isNullOrBlank()) Field("Тип", person.type)
                     Field("Пол", translate(person.gender))
-                    Field("Происхождение", translate(person.origin.name))
-                    Field("Место", translate(person.location.name))
+                    Field("Происхождение", translate(person.origin?.name))
+                    Field("Место", translate(person.location?.name))
                 }
             }
         }
         item {
-            Text("Эпизоды · ${person.episode.size}", fontSize = 22.sp,
+            Text("Эпизоды · ${person.episode.orEmpty().size}", fontSize = 22.sp,
                 modifier = Modifier.padding(vertical = 4.dp), fontWeight = FontWeight.Bold)
         }
         when {
@@ -217,12 +217,12 @@ private fun DetailsScreen(person: Person, state: DetailsState, back: () -> Unit,
 private fun Portrait(person: Person, modifier: Modifier) {
     var failed by remember(person.image) { mutableStateOf(false) }
     Box(modifier.clip(RoundedCornerShape(15.dp)).background(mint), Alignment.Center) {
-        if (person.image.isEmpty() || failed) {
-            val initials = person.name.split(" ").take(2).joinToString("") { it.take(1) }
+        if (person.image.isNullOrBlank() || failed) {
+            val initials = person.displayName.split(" ").take(2).joinToString("") { it.take(1) }
             Text(initials, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = sea)
         } else {
             AsyncImage(
-                model = person.image, contentDescription = "Портрет ${person.name}",
+                model = person.image, contentDescription = "Портрет ${person.displayName}",
                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                 onError = { failed = true }
             )
@@ -253,13 +253,13 @@ private fun Busy() {
     }
 }
 
-private fun statusColor(status: String) = when (status) {
+private fun statusColor(status: String?) = when (status) {
     "Alive" -> sea
     "Dead" -> Color(0xFFAC3645)
     else -> gray
 }
 
-private fun translate(value: String) = when (value) {
+private fun translate(value: String?) = when (value) {
     "Human" -> "Человек"
     "Alien" -> "Пришелец"
     "Robot" -> "Робот"
@@ -274,6 +274,6 @@ private fun translate(value: String) = when (value) {
     "Genderless" -> "Без пола"
     "Alive" -> "В живых"
     "Dead" -> "Мёртв"
-    "unknown", "" -> "Неизвестно"
+    "unknown", "", null -> "Неизвестно"
     else -> value
 }

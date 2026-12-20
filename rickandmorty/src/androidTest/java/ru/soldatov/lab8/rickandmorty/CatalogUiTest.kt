@@ -3,6 +3,7 @@ package ru.soldatov.lab8.rickandmorty
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.gson.Gson
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
@@ -19,8 +20,16 @@ class CatalogUiTest {
                     firstAttempt = false
                     throw IOException("offline")
                 }
-                val ids = if (number == 1) 1..10 else 11..11
-                return Page(PageInfo(11, 2), ids.map { id ->
+                if (number == 2) {
+                    val json = """
+                        {"info":{"count":12,"pages":2},"results":[
+                            {"id":11,"name":"Рик Санчез","episode":["https://example.org/episode/12"]},
+                            {"id":12,"name":"Морти Смит","image":null}
+                        ]}
+                    """
+                    return Gson().fromJson(json, Page::class.java)
+                }
+                return Page(PageInfo(12, 2), (1..10).map { id ->
                     Person(id, "Герой $id", "Human", "", "Alive", "Male", "",
                         Place(), Place(), listOf("https://example.org/episode/12"))
                 })
@@ -35,16 +44,20 @@ class CatalogUiTest {
         ui.waitUntil(5000) { ui.onAllNodesWithTag("people").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("people").performScrollToIndex(9)
         ui.waitUntil(5000) {
-            ui.onAllNodesWithText("Загружено · 11 из 11").fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodesWithText("Загружено · 12 из 12").fetchSemanticsNodes().isNotEmpty()
         }
+        ui.onNodeWithTag("people").performScrollToIndex(11)
+        ui.onNodeWithText("МС", useUnmergedTree = true).assertIsDisplayed()
         ui.onNodeWithTag("people").performScrollToIndex(10)
-        ui.onNodeWithText("Герой 11").performClick()
+        ui.onNodeWithText("РС", useUnmergedTree = true).assertIsDisplayed()
+        ui.onNodeWithText("Рик Санчез").performClick()
         ui.onNodeWithText("Персонаж № 11").assertExists()
+        ui.onNodeWithText("РС").assertIsDisplayed()
         ui.onNodeWithTag("details").performScrollToIndex(2)
         ui.waitUntil(5000) { ui.onAllNodesWithText("S02E01").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("details").performScrollToNode(hasText("S02E01"))
         ui.onNodeWithText("Серия 12").assertIsDisplayed()
         ui.onNodeWithContentDescription("К списку").performClick()
-        ui.onNodeWithText("Герой 11").assertIsDisplayed()
+        ui.onNodeWithText("Рик Санчез").assertIsDisplayed()
     }
 }

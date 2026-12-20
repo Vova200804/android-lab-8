@@ -5,22 +5,25 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.*
 
-data class Place(val name: String = "unknown")
+data class Place(val name: String? = null)
 
+// Gson возвращает null и при пропуске поля, и при явном null в JSON.
 data class Person(
     val id: Int,
-    val name: String,
-    val species: String,
-    val image: String,
-    val status: String,
-    val gender: String,
-    val type: String,
-    val origin: Place,
-    val location: Place,
-    val episode: List<String>
+    val name: String?,
+    val species: String?,
+    val image: String?,
+    val status: String?,
+    val gender: String?,
+    val type: String?,
+    val origin: Place?,
+    val location: Place?,
+    val episode: List<String>?
 ) {
+    val displayName get() = name?.takeIf { it.isNotBlank() } ?: "Персонаж № $id"
+
     // API возвращает ссылки вида /episode/42.
-    fun episodeIds() = episode.map { it.trimEnd('/').substringAfterLast('/').toInt() }.distinct()
+    fun episodeIds() = episode.orEmpty().map { it.trimEnd('/').substringAfterLast('/').toInt() }.distinct()
 }
 
 data class Episode(val id: Int, val episode: String, val name: String)
